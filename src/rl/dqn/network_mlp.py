@@ -1,14 +1,16 @@
-import tensorflow as tf
+import torch.nn.functional as F
+from torch import nn
 
 
-class MLPQ(tf.keras.Model):
-    def __init__(self, n_actions, n_hidden):
+class MLPQ(nn.Module):
+    def __init__(self, n_inputs, n_actions, n_hidden):
         super().__init__()
-        self.d1 = tf.keras.layers.Dense(n_hidden, activation='relu')
-        self.d2 = tf.keras.layers.Dense(n_hidden, activation='relu')
-        self.out = tf.keras.layers.Dense(n_actions)
+        self.d1 = nn.Linear(n_inputs, n_hidden)
+        self.d2 = nn.Linear(n_hidden, n_hidden)
+        self.out = nn.Linear(n_hidden, n_actions)
+        for layer in (self.d1, self.d2, self.out):      # Glorot-uniform weights, zero bias
+            nn.init.xavier_uniform_(layer.weight)
+            nn.init.zeros_(layer.bias)
 
-    def call(self, x):
-        x = self.d1(x)
-        x = self.d2(x)
-        return self.out(x)
+    def forward(self, x):
+        return self.out(F.relu(self.d2(F.relu(self.d1(x)))))

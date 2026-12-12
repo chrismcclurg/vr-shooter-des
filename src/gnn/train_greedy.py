@@ -13,15 +13,15 @@ from pathlib import Path
 
 import networkx as nx
 import numpy as np
-import tensorflow as tf
+import torch
 
-from src.gnn import CallbackManager, build_opt, create_model, get_info, log, test, train, validate
+from src.gnn import CallbackManager, create_model, get_info, log, test, train, validate
 from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
 from src.utils.gnn import get_data
 from src.utils.sho import derive_pids
 
 
-def run_training(split, feat_set, A_np, G, shortest_paths, node_order, hw_nodes, A_sparse, seed, f_log):
+def run_training(split, feat_set, A_np, G, shortest_paths, node_order, hw_nodes, A_tensor, seed, f_log):
     log(f"\n=> Split: {split} | Features: {feat_set}", f_log)
 
     pid_train, pid_val, pid_test = derive_pids(split)
@@ -37,32 +37,27 @@ def run_training(split, feat_set, A_np, G, shortest_paths, node_order, hw_nodes,
 
     random.seed(seed)
     np.random.seed(seed)
-    tf.random.set_seed(seed)
+    torch.manual_seed(seed)
 
-    model, opt, lfn = create_model(64, A_np.shape[0], xTest[0].shape[-1], eh_train)
-    eh_dummy = np.array([0])
-    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse,
-              yTrain[:1], cTrain[:1], eh_dummy)
+    model, opt, lfn = create_model(64, xTest[0].shape[-1], eh_train)
 
     cb = CallbackManager(patience=15, min_delta=0.0005,
                          lr_patience=10, factor=0.5, min_lr=1e-6)
 
     for epoch in range(300):
         train_loss, train_loss_easy, train_loss_hard = train(
-            model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
-        val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_sparse, yValid, cValid, eh_val, lfn)
-        current_lr = float(tf.keras.backend.get_value(opt.lr))
+            model, xTrain, A_tensor, yTrain, cTrain, opt, eh_train, lfn)
+        val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_tensor, yValid, cValid, eh_val, lfn)
+        current_lr = opt.param_groups[0]["lr"]
         log(f"=> Epoch {epoch:03d} | "
-            f"Train: {train_loss.numpy():.4f} "
-            f"(Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
-            f"Val: {val_loss.numpy():.4f} "
-            f"(Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
+            f"Train: {train_loss:.4f} (Easy: {train_loss_easy:.4f}, Hard: {train_loss_hard:.4f}) | "
+            f"Val: {val_loss:.4f} (Easy: {val_loss_easy:.4f}, Hard: {val_loss_hard:.4f}) | "
             f"LR: {current_lr:.6f}", f_log)
 
         if cb.on_epoch_end(model, opt, val_loss, f_log):
             break  # early stop, no weight restoration needed
 
-    acc_all, acc_easy, acc_hard, _, _ = test(model, xTest, A_sparse, yTest, cTest, eh_test)
+    acc_all, acc_easy, acc_hard, _, _ = test(model, xTest, A_tensor, yTest, cTest, eh_test)
     log(f"=> Final Test Accuracy: {acc_all:.4f} | Easy: {acc_easy:.4f} | Hard: {acc_hard:.4f}", f_log)
     return acc_all
 
@@ -121,9 +116,8 @@ def greedy_feature_selection():
     A, node_order, _ = get_connection_matrix(location)
     outside_nodes = get_outside_nodes(location)
     hw_nodes = get_nodeType(location)
-    A_tensor = tf.convert_to_tensor(A, dtype=tf.float32)
     A_np = np.array(A)
-    A_sparse = tf.sparse.from_dense(A_tensor)
+    A_tensor = torch.as_tensor(A_np, dtype=torch.float32)
     G = nx.from_numpy_array(A_np)
     shortest_paths = get_weighted_shortest_paths(G, node_order, outside_nodes, 1)
     seed = 42
@@ -159,7 +153,7 @@ def greedy_feature_selection():
                 log(f"=> Trial Start: {trial_set}", trial_log)
                 acc_list = [
                     run_training(split, trial_set, A_np, G, shortest_paths, node_order,
-                                 hw_nodes, A_sparse, seed, trial_log)
+                                 hw_nodes, A_tensor, seed, trial_log)
                     for split in range(5)
                 ]
                 avg_acc = np.mean(acc_list)

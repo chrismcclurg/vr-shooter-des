@@ -21,3 +21,8 @@ Thumbs.db
 *.7z
 *.pt
 *.pth
+!models/**/*.pt
+
+# generated plots and pytest
+data/results/
+.pytest_cache/

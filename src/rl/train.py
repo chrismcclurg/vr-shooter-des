@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-import tensorflow as tf
+from torch.utils.tensorboard import SummaryWriter
 
 from src.des import SimContext
 from src.rl.dqn import DQNAgent, warm_start
@@ -21,7 +21,7 @@ def _run_episode(agent, ctx, path, strategy, train_online=True, step_update_freq
     done = False
     curr_reward = 0.0
     step_count = 0
-    curr_term1, curr_term2, curr_r_dist, curr_r_rate = 0, 0, 0, 0
+    curr_term1, curr_term2 = 0, 0
 
     while not done:
         action = agent.select_action(obs, env)
@@ -51,8 +51,6 @@ def _run_episode(agent, ctx, path, strategy, train_online=True, step_update_freq
         curr_reward += reward
         curr_term1 += info['term1']
         curr_term2 += info['term2']
-        curr_r_dist += info['r_dist']
-        curr_r_rate += info['r_rate']
 
     episode_time = info.get("time", ctx.final_time)
     episode_vict = info.get("victims", 0)
@@ -62,12 +60,8 @@ def _run_episode(agent, ctx, path, strategy, train_online=True, step_update_freq
     episode_d2 = curr_term2 / episode_time
 
     episode_reward = curr_reward
-    episode_r_dist = curr_r_dist / episode_time
-    episode_r_rate = curr_r_rate / episode_time
 
     stats = {'r_tot': episode_reward,
-             'r_dist': episode_r_dist,
-             'r_rate': episode_r_rate,
              'd1': episode_d1,
              'd2': episode_d2,
              'v': episode_vict,
@@ -83,23 +77,20 @@ def _offline_retrain(agent, n_updates=500):
 
 def _log_metrics(writer, ep_idx, stats, agent):
 
-    with writer.as_default():
-        tf.summary.scalar("episode/r_tot", stats['r_tot'], step=ep_idx)
-        tf.summary.scalar("episode/r_dist", stats['r_dist'], step=ep_idx)
-        tf.summary.scalar("episode/r_rate", stats['r_rate'], step=ep_idx)
-        tf.summary.scalar("episode/num_vict", stats['v'], step=ep_idx)
-        tf.summary.scalar("episode/num_node", stats['n'], step=ep_idx)
-        tf.summary.scalar("episode/num_shot", stats['s'], step=ep_idx)
-        tf.summary.scalar("episode/d1", stats['d1'], step=ep_idx)
-        tf.summary.scalar("episode/d2", stats['d2'], step=ep_idx)
-        tf.summary.scalar("episode/epsilon", agent.epsilon, step=ep_idx)
-        tf.summary.scalar("episode/beta", agent.beta, step=ep_idx)
+    writer.add_scalar("episode/r_tot", stats['r_tot'], ep_idx)
+    writer.add_scalar("episode/num_vict", stats['v'], ep_idx)
+    writer.add_scalar("episode/num_node", stats['n'], ep_idx)
+    writer.add_scalar("episode/num_shot", stats['s'], ep_idx)
+    writer.add_scalar("episode/d1", stats['d1'], ep_idx)
+    writer.add_scalar("episode/d2", stats['d2'], ep_idx)
+    writer.add_scalar("episode/epsilon", agent.epsilon, ep_idx)
+    writer.add_scalar("episode/beta", agent.beta, ep_idx)
 
-        if getattr(agent, "last_loss", None) is not None:
-            tf.summary.scalar("train/loss", agent.last_loss, step=ep_idx)
+    if getattr(agent, "last_loss", None) is not None:
+        writer.add_scalar("train/loss", agent.last_loss, ep_idx)
 
-        if getattr(agent, "last_mean_q", None) is not None:
-            tf.summary.scalar("train/mean_q", agent.last_mean_q, step=ep_idx)
+    if getattr(agent, "last_mean_q", None) is not None:
+        writer.add_scalar("train/mean_q", agent.last_mean_q, ep_idx)
 
     writer.flush()
 
@@ -199,7 +190,7 @@ def train(
     print(f"  tensorboard --logdir \"{abs_log}\"")
     print("=====================================================\n")
 
-    writer = tf.summary.create_file_writer(str(dir_log))
+    writer = SummaryWriter(str(dir_log))
     env_template = ShooterEnv(ctx, train_paths[0], strategy=strategy)
     agent = DQNAgent(env_template, ctx)
 
@@ -211,7 +202,7 @@ def train(
     WARMUP_PER_ALPHA = 0.4
     POST_WARMUP_PER_ALPHA = agent.replay.alpha
     LR_COOLDOWN_STEPS = 2000
-    original_lr = agent.optimizer.learning_rate.numpy()
+    original_lr = agent.optimizer.param_groups[0]["lr"]
 
     # ------------------------
     # Resume checkpoint
@@ -219,7 +210,7 @@ def train(
     episode_counter = 0
     start_episode = 0
     start_epoch = 0
-    ckpt_qnet = dir_ckpt / "q_net.h5"
+    ckpt_qnet = dir_ckpt / "q_net.pt"
 
     if resume and ckpt_qnet.exists():
         try:
@@ -241,7 +232,7 @@ def train(
                 agent.epsilon = 1.0   # but NOT episode counter
 
             print("[Resume] Entering LR cooldown phase.")
-            agent.optimizer.learning_rate.assign(original_lr * 0.3)
+            agent.optimizer.param_groups[0]["lr"] = original_lr * 0.3
             lr_cooldown_remaining = LR_COOLDOWN_STEPS
 
             print("[Resume] Applying temporary PER warmup alpha.")
@@ -258,7 +249,7 @@ def train(
     if not resume or start_epoch == 0:
         print("[Warm-start] Pretraining MLP-Q...")
         warm_start(agent, ctx, train_paths, n_iters=200, strategy=strategy)
-        agent.target_net.set_weights(agent.q_net.get_weights())
+        agent.target_net.load_state_dict(agent.q_net.state_dict())
     else:
         print("[Warm-start] Skipped (resuming training).")
 
@@ -298,7 +289,7 @@ def train(
                 lr_cooldown_remaining -= 1
                 if lr_cooldown_remaining <= 0:
                     print("[Resume] LR cooldown complete → restoring LR and PER.")
-                    agent.optimizer.learning_rate.assign(original_lr)
+                    agent.optimizer.param_groups[0]["lr"] = original_lr
                     agent.replay.alpha = POST_WARMUP_PER_ALPHA
                     del lr_cooldown_remaining
 
@@ -323,13 +314,12 @@ def train(
         m_r, s_r, ci_r = summarize_epoch(epoch_reward)
         m_v, s_v, ci_v = summarize_epoch(epoch_dv)
 
-        with writer.as_default():
-            tf.summary.scalar("train/reward_mean", m_r, step=epoch)
-            tf.summary.scalar("train/reward_std",  s_r, step=epoch)
-            tf.summary.scalar("train/reward_ci95", ci_r, step=epoch)
-            tf.summary.scalar("train/victims_mean", m_v, step=epoch)
-            tf.summary.scalar("train/victims_std",  s_v, step=epoch)
-            tf.summary.scalar("train/victims_ci95", ci_v, step=epoch)
+        writer.add_scalar("train/reward_mean", m_r, epoch)
+        writer.add_scalar("train/reward_std", s_r, epoch)
+        writer.add_scalar("train/reward_ci95", ci_r, epoch)
+        writer.add_scalar("train/victims_mean", m_v, epoch)
+        writer.add_scalar("train/victims_std", s_v, epoch)
+        writer.add_scalar("train/victims_ci95", ci_v, epoch)
 
         # -------------------------
         # Save per epoch
@@ -343,15 +333,14 @@ def train(
         # -------------------------
         PATIENCE = 5
         EMA_ALPHA = 0.2
-        ema_reward = m_r if epoch == 0 else (
+        ema_reward = m_r if epoch == start_epoch else (
             EMA_ALPHA * m_r + (1 - EMA_ALPHA) * ema_reward
             )
 
-        with writer.as_default():
-            tf.summary.scalar("train/reward_ema", ema_reward, step=epoch)
+        writer.add_scalar("train/reward_ema", ema_reward, epoch)
         writer.flush()
 
-        if epoch == 0 or (ema_reward > best_reward):
+        if epoch == start_epoch or (ema_reward > best_reward):
             best_reward = ema_reward
             best_epoch = epoch
             stall = 0

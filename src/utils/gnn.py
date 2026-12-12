@@ -5,7 +5,6 @@ from collections import Counter
 import networkx as nx
 import numpy as np
 import pandas as pd
-import tensorflow as tf
 
 from src.utils.env import compute_exit_dists, get_label, get_layout
 from src.utils.paths import INCIDENT_DIR, get_def_file
@@ -41,6 +40,14 @@ def resolve_ambiguous_transitions(time_labels, pairs_to_resolve=AMBIGUOUS_PAIRS,
         else:
             resolved.append((curr_time, curr_label))
     return resolved
+
+def pad(sequences):
+    """Pad rows of integers with -1 at the end to the longest length."""
+    width = max((len(row) for row in sequences), default=0)
+    out = np.full((len(sequences), width), -1, dtype=np.int32)
+    for i, row in enumerate(sequences):
+        out[i, :len(row)] = row
+    return out
 
 def get_nbr(prev_idx, target_idx, A_np, shortest_paths, nbr_stats, nbr_type):
     none_label = f'{nbr_type}_noneIdx'
@@ -523,8 +530,8 @@ def get_data(A_np, G, shortest_paths, pids, node_order, hw_nodes, selected_feats
                     prev_time = curr_time
             dat_count += 1
     X_t, feat_order = convert_event_dicts_to_array(event_list, node_order, selected_feats)
-    candidates = tf.keras.preprocessing.sequence.pad_sequences(edge_candidates, padding='post', value=-1)
-    types = tf.keras.preprocessing.sequence.pad_sequences(edge_types, padding='post', value=-1)
+    candidates = pad(edge_candidates)
+    types = pad(edge_types)
     return {
         "X": X_t,
         "y": np.array(yTest),
@@ -620,8 +627,8 @@ def get_real(A_np, G, shortest_paths, node_order, hw_nodes, selected_feats, loca
         except IndexError:
             print(f"Error at node {node_order[curr_idx]}")
     X_t, feat_order = convert_event_dicts_to_array(event_list, node_order, selected_feats)
-    candidates = tf.keras.preprocessing.sequence.pad_sequences(edge_candidates, padding='post', value=-1)
-    types = tf.keras.preprocessing.sequence.pad_sequences(edge_types, padding='post', value=-1)
+    candidates = pad(edge_candidates)
+    types = pad(edge_types)
     return {
         "X": X_t,
         "y": np.array(yTest),

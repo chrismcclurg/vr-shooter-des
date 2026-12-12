@@ -4,7 +4,6 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 import pandas as pd
-import tensorflow as tf
 
 from src.utils.paths import MAPS_DIR, RESULTS_DIR, ensure_dir, get_def_file
 
@@ -237,15 +236,14 @@ def ez_hard(types_array):
 
     return ans
 
-def precompute_ez_mask(A_sparse, node_order, hw_nodes):
-    # A_dense is the dense adjacency matrix (from sparse format)
-    A_dense = tf.sparse.to_dense(A_sparse)
+def precompute_ez_mask(A, node_order, hw_nodes):
+    A = np.asarray(A)
 
     ez_mask = {}  # Dictionary to store easy/hard transition for each node
 
-    for node_idx in range(A_dense.shape[0]):
+    for node_idx in range(A.shape[0]):
         # Get the neighbors of the current node
-        neighbors_idx = tf.where(A_dense[node_idx] == 1).numpy().flatten()  # Find neighbors (where adjacency is 1)
+        neighbors_idx = np.where(A[node_idx] == 1)[0]
 
         # Get the types of neighbors (hallway or not)
         arr = np.array([hw_nodes[node_order[idx]] for idx in neighbors_idx]).reshape(1, -1)

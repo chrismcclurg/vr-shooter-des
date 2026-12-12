@@ -12,7 +12,7 @@ from pathlib import Path
 import networkx as nx
 import numpy as np
 import pandas as pd
-import tensorflow as tf
+import torch
 
 from src.gnn import create_model, get_info, test
 from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
@@ -31,9 +31,8 @@ location = 'columbine'
 A, node_order, _ = get_connection_matrix(location)
 outside_nodes = get_outside_nodes(location)
 hw_nodes = get_nodeType(location)
-A_tensor = tf.convert_to_tensor(A, dtype=tf.float32)
 A_np = np.array(A)
-A_sparse = tf.sparse.from_dense(A_tensor)
+A_tensor = torch.as_tensor(A_np, dtype=torch.float32)
 G = nx.from_numpy_array(A_np)
 shortest_paths = get_weighted_shortest_paths(G, node_order, outside_nodes, 1)
 
@@ -51,10 +50,8 @@ for remove_feature in model_feat:
                                  node_order, hw_nodes, model_feat,
                                  "test", ignore_dataset=ignore_ds)
             x_dummy = test_dict['X']
-            model, _, _ = create_model(64, A_np.shape[0], x_dummy.shape[-1])
-            _ = model([tf.convert_to_tensor(x_dummy[:1], dtype=tf.float32), A_sparse])
-            model_wts_file = model_wts_path / f"split_{split}.ckpt"
-            model.load_weights(model_wts_file)
+            model_wts_file = model_wts_path / f"split_{split}.pt"
+            model, _, _ = create_model(64, x_dummy.shape[-1], path=model_wts_file)
 
             # Precompute the column index to zero-out
             idx = model_feat.index(remove_feature)
@@ -69,13 +66,13 @@ for remove_feature in model_feat:
                 # Reset seeds for reproducibility
                 random.seed(seed)
                 np.random.seed(seed)
-                tf.random.set_seed(seed)
+                torch.manual_seed(seed)
 
                 # Zero out the selected feature column (ablation)
                 xTest_masked = xTest.copy()
                 xTest_masked[..., idx] = 0.0
 
-                acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest_masked, A_sparse, yTest, cTest, eh_pid)
+                acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest_masked, A_tensor, yTest, cTest, eh_pid)
 
                 for m, (a, e, h) in {"GNN": (acc_te, acc_te_e, acc_te_h)}.items():
                     accs[m]["all"].append(a)

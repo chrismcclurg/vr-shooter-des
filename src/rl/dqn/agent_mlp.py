@@ -2,7 +2,7 @@ import pickle
 from pathlib import Path
 
 import numpy as np
-import tensorflow as tf
+import torch
 from gymnasium import spaces
 
 from src.utils.paths import ensure_dir
@@ -39,64 +39,31 @@ class DQNAgent:
         # ============================================================
         # Networks
         # ============================================================
-        self.q_net      = MLPQ(n_actions=self.n_actions, n_hidden = self.hidden_dim)
-        self.target_net = MLPQ(n_actions=self.n_actions, n_hidden = self.hidden_dim)
-
-        # Build networks by calling once
         obs_dim = env.observation_space.shape[0]
-        dummy = tf.zeros((1, obs_dim))
-        self.q_net(dummy)
-        self.target_net(dummy)
-        self.target_net.set_weights(self.q_net.get_weights())
+        self.q_net      = MLPQ(obs_dim, n_actions=self.n_actions, n_hidden = self.hidden_dim)
+        self.target_net = MLPQ(obs_dim, n_actions=self.n_actions, n_hidden = self.hidden_dim)
 
-        self.optimizer = tf.keras.optimizers.Adam(lr)
+        self.target_net.load_state_dict(self.q_net.state_dict())
+
+        self.optimizer = torch.optim.Adam(self.q_net.parameters(), lr=lr, eps=1e-7)
         self.replay    = PrioritizedReplay(alpha=0.5, capacity=50_000)
-
-    # ============================================================
-    # Mask invalid JOINT actions
-    # ============================================================
-    def _masked_joint_q(self, q_vec, env):
-        """
-        q_vec: shape (n_actions,)
-        Returns masked Q with invalid actions = -inf
-        """
-
-        valid = env._get_valid_actions()  # list of joint flat action ids
-        mask = tf.fill([self.n_actions], -np.inf)
-        valid_tf = tf.convert_to_tensor(valid, dtype=tf.int32)
-
-        # scatter valid Q-values in place
-        masked = tf.tensor_scatter_nd_update(
-            mask,
-            indices=tf.expand_dims(valid_tf, axis=1),
-            updates=tf.gather(q_vec, valid_tf)
-        )
-
-        return masked
 
     # ============================================================
     #  Action Selection
     # ============================================================
     def select_action(self, X, env):
-        valid = env._get_valid_actions()
+        valid = env._get_valid_actions()  # list of joint flat action ids
 
         # ε-greedy exploration
         if np.random.rand() < self.epsilon:
             return int(np.random.choice(valid))
 
         # Forward pass
-        X_tf = tf.convert_to_tensor(X[None], dtype=tf.float32)
-        q_vec = self.q_net(X_tf, training=False)[0]
-
-        # Mask invalid joint actions
-        masked = self._masked_joint_q(q_vec, env)
+        with torch.no_grad():
+            q_vec = self.q_net(torch.as_tensor(X[None], dtype=torch.float32))[0].numpy()
 
         # Select best valid action
-        valid_tf = tf.convert_to_tensor(valid, dtype=tf.int32)
-        q_valid = tf.gather(masked, valid_tf)
-
-        best_idx = tf.argmax(q_valid).numpy()
-        return int(valid[best_idx])
+        return int(valid[np.argmax(q_vec[valid])])
 
 
     # ============================================================
@@ -130,7 +97,7 @@ class DQNAgent:
             q_target = next_q_target[b].numpy()
             out[b] = q_target[best_joint]
 
-        return tf.convert_to_tensor(out, dtype=tf.float32)
+        return torch.from_numpy(out)
 
     # ============================================================
     #  Training Step
@@ -146,22 +113,19 @@ class DQNAgent:
         )
 
         # Convert to tensors
-        Xs_tf      = tf.convert_to_tensor(Xs, tf.float32)
-        next_Xs_tf = tf.convert_to_tensor(next_Xs, tf.float32)
-        rewards_tf = tf.convert_to_tensor(rewards, tf.float32)
-        dones_tf   = tf.convert_to_tensor(dones, tf.float32)
-        weights_tf = tf.convert_to_tensor(weights, tf.float32)
-        actions_tf = tf.convert_to_tensor(actions, tf.int32)
+        rewards_t = torch.as_tensor(rewards, dtype=torch.float32)
+        dones_t   = torch.as_tensor(dones, dtype=torch.float32)
+        weights_t = torch.as_tensor(weights, dtype=torch.float32)
+        actions_t = torch.as_tensor(actions, dtype=torch.long)
 
         # Flatten observations
-        Xs_flat      = tf.reshape(Xs_tf, (self.batch_size, -1))
-        next_Xs_flat = tf.reshape(next_Xs_tf, (self.batch_size, -1))
+        Xs_flat      = torch.as_tensor(Xs, dtype=torch.float32).reshape(self.batch_size, -1)
+        next_Xs_flat = torch.as_tensor(next_Xs, dtype=torch.float32).reshape(self.batch_size, -1)
 
         # Q(s')
-        # next_q_online = tf.clip_by_value(self.q_net(next_Xs_flat), -100, 100)
-        # next_q_target = tf.clip_by_value(self.target_net(next_Xs_flat), -100, 100)
-        next_q_online = self.q_net(next_Xs_flat)
-        next_q_target = self.target_net(next_Xs_flat)
+        with torch.no_grad():
+            next_q_online = self.q_net(next_Xs_flat)
+            next_q_target = self.target_net(next_Xs_flat)
 
         # masked DDQN target values
         next_best = self._ddqn_best_next(
@@ -170,59 +134,48 @@ class DQNAgent:
         )
 
         # TD target
-        target_raw = rewards_tf + (1.0 - dones_tf) * self.gamma * next_best
-        # target = tf.clip_by_value(target_raw, -10.0, 10.0)
-        target = target_raw
-
+        target = rewards_t + (1.0 - dones_t) * self.gamma * next_best
 
         # ============================================================
         # Loss + Backprop
         # ============================================================
-        with tf.GradientTape() as tape:
-            # q_all = tf.clip_by_value(self.q_net(Xs_flat), -100, 100)
-            q_all = self.q_net(Xs_flat)
+        q_all = self.q_net(Xs_flat)
+        self.last_mean_q = float(q_all.detach().mean())
 
-            self.last_mean_q = float(tf.reduce_mean(q_all).numpy())
+        chosen_q = q_all.gather(1, actions_t[:, None]).squeeze(1)
+        td = target - chosen_q
+        loss = torch.mean(weights_t * (td ** 2))
 
-            chosen_q = tf.gather(q_all, actions_tf, axis=1, batch_dims=1)
-
-            td_raw = target_raw - chosen_q
-            td     = target - chosen_q
-
-            loss = tf.reduce_mean(weights_tf * (td ** 2))
-
-        grads = tape.gradient(loss, self.q_net.trainable_variables)
-        grads, _ = tf.clip_by_global_norm(grads, 10.0)
-        self.optimizer.apply_gradients(zip(grads, self.q_net.trainable_variables))
+        self.optimizer.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(self.q_net.parameters(), 10.0)
+        self.optimizer.step()
 
         # PER priority update
-        self.replay.update_priorities(idxs, np.minimum(np.abs(td_raw.numpy()), 50))
+        self.replay.update_priorities(idxs, np.minimum(np.abs(td.detach().numpy()), 50))
 
         # Soft update target network
-        for t, s in zip(self.target_net.variables, self.q_net.variables):
-            t.assign((1 - self.tau) * t + self.tau * s)
+        with torch.no_grad():
+            for t, s in zip(self.target_net.parameters(), self.q_net.parameters()):
+                t.mul_(1 - self.tau).add_(self.tau * s)
 
-        self.last_loss = float(loss.numpy())
+        self.last_loss = float(loss.detach())
 
     # ============================================================
     # Save / Load
     # ============================================================
     def save(self, path, episode=0, epoch=0):
         path = ensure_dir(Path(path))
-        self.q_net.save_weights(str(path / "q_net.h5"))
-        self.target_net.save_weights(str(path / "target_net.h5"))
+        torch.save(self.q_net.state_dict(), path / "q_net.pt")
+        torch.save(self.target_net.state_dict(), path / "target_net.pt")
         meta = dict(epsilon=self.epsilon, episode=episode, epoch=epoch)
         with open(path / "meta.pkl", "wb") as f:
             pickle.dump(meta, f)
 
     def load(self, path):
         path = Path(path)
-        obs_dim = self.env.observation_space.shape[0]
-        dummy = tf.zeros((1, obs_dim))
-        self.q_net(dummy)
-        self.target_net(dummy)
-        self.q_net.load_weights(str(path / "q_net.h5"))
-        self.target_net.load_weights(str(path / "target_net.h5"))
+        for net, name in ((self.q_net, "q_net.pt"), (self.target_net, "target_net.pt")):
+            net.load_state_dict(torch.load(path / name, map_location="cpu", weights_only=True))
         meta = {"epsilon": 1.0}
         mp = path / "meta.pkl"
         if mp.exists():
@@ -230,4 +183,3 @@ class DQNAgent:
                 meta = pickle.load(f)
         self.epsilon = meta.get("epsilon", 1.0)
         return meta
-

@@ -40,8 +40,10 @@ The goal is to study and simulate shooter movement, decision processes, and inte
 │   ├── gnn/
 │   └── rl/
 │
+├── tests/          # Tests
+│
 ├── README.md
-├── requirements.txt
+├── pyproject.toml  # Dependencies and lint rules
 └── .gitignore
 ```
 
@@ -49,23 +51,26 @@ The goal is to study and simulate shooter movement, decision processes, and inte
 
 ## Setup
 
-### 1. Create environment
-It is recommended to use a virtual environment or conda:
+Needs Python 3.12 from [python.org](https://www.python.org). From the repository root, in Git Bash:
 
+### 1. Create environment
 ```bash
-conda create -n tf210 python=3.10
-conda activate tf210
+python -m venv .venv
+source .venv/Scripts/activate            # PowerShell: .\.venv\Scripts\Activate.ps1   Linux: .venv/bin/activate
 ```
 
 ### 2. Install dependencies
 ```bash
-pip install -r requirements.txt
+python -m pip install --upgrade pip      # pip 25.1+ is needed for --group
+pip install --group all
 ```
 
-To lint (rules in `pyproject.toml`):
+Dependencies are listed in `pyproject.toml`. Everything runs on a CPU.
+
+Check the install:
 ```bash
-pip install ruff==0.17.7
-ruff check
+pytest                                   # pretrained models reproduce the recorded results
+ruff check                               # lint
 ```
 
 ---
@@ -87,17 +92,21 @@ are its `2023_no-robot` and `2024_no-robot` trajectories; `E4` and `E5` are
 
 ## Usage
 
+Run these from the repository root with the environment activated.
+
 ### Run DES
 ```bash
 python -m src.des.main
 ```
 
 ### Train GNN model
+Overwrites the weights in `models/gnn/model03/train/weights/`.
 ```bash
 python -m src.gnn.train
 ```
 
 ### Train RL agent
+Needs the shooter paths that `src.des.main` generates, so run that once first.
 ```bash
 python -m src.rl.train
 ```
@@ -147,11 +156,17 @@ These files:
 
 ## Models
 
-The `models/` directory contains:
-- GNN model checkpoints (TensorFlow format)
-- RL model weights (.h5 format)
+The `models/` directory contains PyTorch weights (`.pt`):
+- GNN model, one file per cross-validation split
+- RL policy and target networks
 
-These are included to allow immediate use of pretrained models.
+These are included to allow immediate use of pretrained models. They were converted from the original
+TensorFlow 2.10 files, which remain in the git history. The converted models make the same predictions
+as the originals on the participant test splits and the five real incidents, and the RL policy takes the
+same actions.
+
+A new training run uses different random initial weights in PyTorch than it did in TensorFlow, so its
+numbers will differ slightly from the published ones.
 
 ---
 
@@ -169,7 +184,6 @@ Due to stochastic components, results may vary slightly across runs.
 
 ## Notes
 
-- TensorFlow warnings are suppressed in execution scripts
 - Cache and model artifacts are separated from source code
 - The repository is intended as a **research codebase and reference implementation**
 

@@ -5,7 +5,7 @@
 import random
 
 import numpy as np
-import tensorflow as tf
+import torch
 from tqdm import tqdm
 
 from src.rl.envs import ShooterEnv
@@ -85,21 +85,19 @@ def warm_start(agent, ctx, shooter_paths, n_iters=2000, strategy="nodal_means"):
         obs, _ = env.reset()
 
         obs = obs.astype(np.float32)  # shape (5,)
-        obs_tf = tf.convert_to_tensor(obs[None], tf.float32)
+        obs_t = torch.as_tensor(obs[None], dtype=torch.float32)
 
         # Compute action-value targets under heuristic
         Q_target = compute_heuristic_Q(env, ctx, agent)
-        Q_target_tf = tf.convert_to_tensor(Q_target[None], tf.float32)
+        Q_target_t = torch.as_tensor(Q_target[None], dtype=torch.float32)
 
         # Supervised gradient step
-        with tf.GradientTape() as tape:
-            Q_pred = agent.q_net(obs_tf, training=True)
-            loss = tf.reduce_mean((Q_pred - Q_target_tf)**2)
+        loss = torch.mean((agent.q_net(obs_t) - Q_target_t)**2)
+        agent.optimizer.zero_grad()
+        loss.backward()
+        agent.optimizer.step()
 
-        grads = tape.gradient(loss, agent.q_net.trainable_variables)
-        agent.optimizer.apply_gradients(zip(grads, agent.q_net.trainable_variables))
-
-        losses.append(float(loss))
+        losses.append(float(loss.detach()))
 
     agent.epsilon = prev_eps
     print(f"[Warm-start] Done. Final loss(last50) = {np.mean(losses[-50:]):.4f}")

@@ -15,11 +15,10 @@ from pathlib import Path
 
 import networkx as nx
 import numpy as np
-import tensorflow as tf
+import torch
 
 from src.gnn import (
     CallbackManager,
-    build_opt,
     create_model,
     get_acc,
     get_acc_random,
@@ -49,9 +48,8 @@ location        = 'columbine'
 A, node_order, _ = get_connection_matrix(location)
 outside_nodes   = get_outside_nodes(location)
 hw_nodes        = get_nodeType(location)
-A_tensor        = tf.convert_to_tensor(A, dtype=tf.float32)#[None, ...]
 A_np            = np.array(A)
-A_sparse        = tf.sparse.from_dense(A_tensor)
+A_tensor        = torch.as_tensor(A_np, dtype=torch.float32)
 G               = nx.from_numpy_array(A_np)
 shortest_paths  = get_weighted_shortest_paths(G, node_order, outside_nodes, 1)
 
@@ -68,7 +66,7 @@ for split in range(5):
     log(f'=> PID split:      {split}', f)
     log("", f)
 
-    model_wts_file = model_wts_path / f'split_{split}.ckpt'
+    model_wts_file = model_wts_path / f'split_{split}.pt'
     model_crv_file = model_crv_path / f"{timestamp}_{split}.npz"
 
     pid_train, pid_val, pid_test = derive_pids(split)
@@ -92,12 +90,9 @@ for split in range(5):
 
     random.seed(seed)
     np.random.seed(seed)
-    tf.random.set_seed(seed)
+    torch.manual_seed(seed)
 
-    model, opt, lfn = create_model(64, A_np.shape[0], xTest[0].shape[-1], eh_train)
-    eh_dummy = np.array([0])
-    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse,
-              yTrain[:1], cTrain[:1], eh_dummy)
+    model, opt, lfn = create_model(64, xTest[0].shape[-1], eh_train)
 
     train_loss_list = []
     valid_loss_list = []
@@ -107,24 +102,22 @@ for split in range(5):
 
     for epoch in range(num_epochs):
         train_loss, train_loss_easy, train_loss_hard = train(
-            model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
-        val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_sparse, yValid, cValid, eh_val, lfn)
+            model, xTrain, A_tensor, yTrain, cTrain, opt, eh_train, lfn)
+        val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_tensor, yValid, cValid, eh_val, lfn)
         train_loss_list.append(train_loss)
         valid_loss_list.append(val_loss)
-        current_lr = float(tf.keras.backend.get_value(opt.lr))
+        current_lr = opt.param_groups[0]["lr"]
         log(f"=> Epoch {epoch:03d} | "
-            f"Train: {train_loss.numpy():.4f} "
-            f"(Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
-            f"Val: {val_loss.numpy():.4f} "
-            f"(Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
+            f"Train: {train_loss:.4f} (Easy: {train_loss_easy:.4f}, Hard: {train_loss_hard:.4f}) | "
+            f"Val: {val_loss:.4f} (Easy: {val_loss_easy:.4f}, Hard: {val_loss_hard:.4f}) | "
             f"LR: {current_lr:.6f}", f)
         stop = cb.on_epoch_end(model, opt, val_loss, f)
         if stop:
             log(f"=> Early stopping triggered at epoch {epoch}", f)
             break
 
-    model.save_weights(str(model_wts_file))
-    acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest, A_sparse, yTest, cTest, eh_test)
+    torch.save(model.state_dict(), model_wts_file)
+    acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest, A_tensor, yTest, cTest, eh_test)
 
     np.savez(str(model_crv_file),
              train_loss=np.array(train_loss_list),

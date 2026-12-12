@@ -1,6 +1,6 @@
 import os
 
-from src.gnn.common import CallbackManager, build_opt, ensure_tensor, get_acc, get_acc_random, log, make_weighted_loss
+from src.gnn.common import CallbackManager, get_acc, get_acc_random, log, make_weighted_loss
 
 # Allow selecting model via environment variable, fallback to model03
 _model_choice = os.getenv("SHOOTER_MODEL", "model03")

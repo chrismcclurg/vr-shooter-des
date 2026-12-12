@@ -1,6 +1,9 @@
 #CA McClurg
+import copy
+
 import numpy as np
-import tensorflow as tf
+import torch
+import torch.nn.functional as F
 
 
 class CallbackManager:
@@ -21,7 +24,7 @@ class CallbackManager:
 
         if val_loss + self.min_delta < self.best_val_loss:
             self.best_val_loss = val_loss
-            self.best_weights = model.get_weights()
+            self.best_weights = copy.deepcopy(model.state_dict())
             self.patience_count = 0
             self.plateau_count = 0
         else:
@@ -31,14 +34,14 @@ class CallbackManager:
         # Early stopping
         if self.patience_count >= self.patience:
             log("=> Early stopping triggered", f)
-            model.set_weights(self.best_weights)
+            model.load_state_dict(self.best_weights)
             stop = True
 
         # Reduce LR on plateau
         if self.plateau_count >= self.lr_patience:
-            old_lr = float(tf.keras.backend.get_value(optimizer.lr))
+            old_lr = optimizer.param_groups[0]["lr"]
             new_lr = max(old_lr * self.factor, self.min_lr)
-            tf.keras.backend.set_value(optimizer.lr, new_lr)
+            optimizer.param_groups[0]["lr"] = new_lr
             log(f"=> LR reduced: {old_lr:.6f} -> {new_lr:.6f}", f)
             self.plateau_count = 0
 
@@ -79,25 +82,6 @@ def get_acc_random(c_test, eh_test):
 
     return (rand, rand_easy, rand_hard)
 
-def build_opt(model, optimizer, loss_fn, x_sample, A_tensor, y_sample, c_sample, eh_sample):
-    eh_sample = ensure_tensor(eh_sample)
-
-    with tf.GradientTape() as tape:
-        node_embs = model([x_sample, A_tensor], training=True)
-        masked_neighbors = tf.where(c_sample == -1, 0, c_sample)
-        edge_embs = tf.gather(node_embs, masked_neighbors, batch_dims=1)
-        logits = tf.squeeze(model.classifier(edge_embs), axis=-1)
-        loss = loss_fn(y_sample, logits, eh_sample)
-
-    grads = tape.gradient(loss, model.trainable_variables)
-    optimizer.apply_gradients(zip(grads, model.trainable_variables))
-
-def ensure_tensor(x, dtype=tf.int32):
-    """Ensure x is a TensorFlow tensor of the given dtype."""
-    if x is not None and not isinstance(x, tf.Tensor):
-        return tf.convert_to_tensor(x, dtype=dtype)
-    return x
-
 def make_weighted_loss(eh_train):
     eh_train = np.asarray(eh_train, dtype=np.int32).reshape(-1)
     n_easy = np.sum(eh_train == 0)
@@ -110,8 +94,8 @@ def make_weighted_loss(eh_train):
     print(f"=> class weights: easy={w_easy:.3f}, hard={w_hard:.3f}")
 
     def weighted_ce(y_true, logits, eh_batch):
-        ce = tf.keras.losses.sparse_categorical_crossentropy(y_true, logits, from_logits=True)
-        weights = tf.where(tf.cast(eh_batch, tf.bool), w_hard, w_easy)
-        return tf.reduce_mean(ce * tf.cast(weights, tf.float32))
+        ce = F.cross_entropy(logits, y_true, reduction="none")
+        weights = torch.where(eh_batch.bool(), float(w_hard), float(w_easy))
+        return torch.mean(ce * weights)
 
     return weighted_ce

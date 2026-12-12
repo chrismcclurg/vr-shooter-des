@@ -8,7 +8,7 @@ from pathlib import Path
 
 import networkx as nx
 import numpy as np
-import tensorflow as tf
+import torch
 
 from src.des.stats import NodeStats
 from src.gnn import create_model, get_info
@@ -54,7 +54,7 @@ class SimContext:
     def _init_graph(self):
         self.A, self.node_order, self.node_names = get_connection_matrix(self.location)
         self.A_np = np.asarray(self.A, dtype=np.float32)
-        self.A_sparse = tf.sparse.from_dense(tf.convert_to_tensor(self.A_np))
+        self.A_tensor = torch.from_numpy(self.A_np)
         self.G = nx.from_numpy_array(self.A_np)
         self.outside_nodes = get_outside_nodes(self.location)
         self.shortest_paths = get_weighted_shortest_paths(self.G, self.node_order, self.outside_nodes, outside_weight=1)
@@ -92,7 +92,7 @@ class SimContext:
 
         _, _, _, cents, _, _ = get_static_layout_data(self.location, self.node_order)
         self.cents = cents
-        self.ez_mask = precompute_ez_mask(self.A_sparse, self.node_order, self.hw_nodes)
+        self.ez_mask = precompute_ez_mask(self.A_np, self.node_order, self.hw_nodes)
         self.node_type_map = get_nodeTypeMap(self.location)
         self.cents_idx = np.zeros((len(self.node_order), 3), dtype=np.float32)
 
@@ -188,17 +188,15 @@ class SimContext:
 
     def load_models(self):
         split = self.split or 0
-        model_wts_file = Path(self.model_info['weights']) / f"split_{split}.ckpt"
+        model_wts_file = Path(self.model_info['weights']) / f"split_{split}.pt"
         self.model_gnn, _, _ = create_model(
             hidden_dim=64,
-            n_nodes=self.A_np.shape[0],
             n_features=len(self.features),
-            path=str(model_wts_file)  # ensure compatibility
+            path=model_wts_file
         )
 
         if self.verbose:
-            display_path = model_wts_file.relative_to(Path.cwd())
-            print(f"[CTX Model] Loaded GNN weights from .\\{display_path}")
+            print(f"[CTX Model] Loaded GNN weights from {model_wts_file}")
 
     def update_model_visits(self, ep_nodes):
         """Update visitation counts from a single generated trajectory."""

@@ -1,3 +1,4 @@
+import sys
 import warnings
 from collections import defaultdict
 
@@ -515,6 +516,9 @@ def print_results(results, ctx):
      2) Node-level TIME/VICT/SHOTS/NODES
      3) Type-level TIME/VICT/SHOTS/NODES
     """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")    # the tables use symbols a redirected Windows console lacks
+
     empirical = ctx.eval_results
 
     empirical_means = print_summary_stats(results, empirical, ctx.hist)

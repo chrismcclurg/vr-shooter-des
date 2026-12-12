@@ -1,6 +1,27 @@
+[dependency-groups]
+# Versions the results were checked with (Python 3.12). Needs pip 25.1 or newer.
+all = [
+    "torch==2.5.1",
+    "numpy==2.5.5",
+    "pandas==3.1.2",
+    "scipy==1.18.1",
+    "networkx==3.7",
+    "matplotlib==3.11.2",
+    "gymnasium==1.4.0",
+    "tqdm==4.70.1",
+    "tensorboard==2.22.0",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
+
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

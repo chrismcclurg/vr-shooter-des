@@ -12,7 +12,7 @@ from pathlib import Path
 import networkx as nx
 import numpy as np
 import pandas as pd
-import tensorflow as tf
+import torch
 
 from src.gnn import create_model, get_acc, get_acc_random, get_info, test
 from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
@@ -45,9 +45,8 @@ for perp, loc in [('harris', 'columbine'),
     A, node_order, _ = get_connection_matrix(loc)
     outside_nodes   = get_outside_nodes(loc)
     hw_nodes        = get_nodeType(loc)
-    A_tensor        = tf.convert_to_tensor(A, dtype=tf.float32)#[None, ...]
     A_np            = np.array(A)
-    A_sparse        = tf.sparse.from_dense(A_tensor)
+    A_tensor        = torch.as_tensor(A_np, dtype=torch.float32)
     G               = nx.from_numpy_array(A_np)
     shortest_paths  = get_weighted_shortest_paths(G, node_order, outside_nodes, 1)
 
@@ -67,13 +66,11 @@ for perp, loc in [('harris', 'columbine'),
 
         random.seed(seed)
         np.random.seed(seed)
-        tf.random.set_seed(seed)
-        model_wts_file = model_wts_path / f"split_{split}.ckpt"
-        model, _, _ = create_model(64, A_np.shape[0], xTest[0].shape[-1])
-        _ = model([tf.convert_to_tensor(xTest[:1], dtype=tf.float32), A_sparse])  # build model
-        model.load_weights(model_wts_file)
+        torch.manual_seed(seed)
+        model_wts_file = model_wts_path / f"split_{split}.pt"
+        model, _, _ = create_model(64, xTest[0].shape[-1], path=model_wts_file)
 
-        acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest, A_sparse, yTest, cTest, eh_test)
+        acc_te, acc_te_e, acc_te_h, _, _ = test(model, xTest, A_tensor, yTest, cTest, eh_test)
 
         if split == 0:
             results_split = {

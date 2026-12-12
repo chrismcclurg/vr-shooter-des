@@ -14,6 +14,9 @@ def load_shooter_paths(ctx, use_actual = False, is_greedy=False):
         dir_paths = (CACHE_DIR / "generated_paths" / f"greedy_{str(is_greedy).lower()}"
                      / f"robot_{str(is_robot).lower()}")
         print(dir_paths)
+        if not dir_paths.is_dir():
+            raise FileNotFoundError(f"no generated shooter paths in {dir_paths}: "
+                                    "run `python -m src.des.main` first")
         for file in dir_paths.iterdir():
             print(file)
             if not file.is_file():

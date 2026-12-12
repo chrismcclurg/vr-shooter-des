@@ -10,7 +10,7 @@ import random
 from multiprocessing import Pool
 
 import numpy as np
-import tensorflow as tf
+import torch
 from tqdm import tqdm
 
 from src.des import SimContext, SimEvents
@@ -32,11 +32,7 @@ USE_GNN      = True     # whether to use model for shooter paths
 GREEDY_GNN   = False    # whether to use softmax or argmax in model
 N_PER_PID    = 10       # number of episodes per participant
 
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
-os.environ["KMP_WARNINGS"] = "0"
-os.environ["OMP_NUM_THREADS"] = "2"
-os.environ["TF_NUM_INTRAOP_THREADS"] = "2"
-os.environ["TF_NUM_INTEROP_THREADS"] = "2"
+torch.set_num_threads(2)    # episodes run in parallel processes
 
 # ============================================================
 #  Shooter rollout (GNN)
@@ -70,7 +66,7 @@ def single_shooter_path(ctx, args):
     model_gnn     = ctx.model_gnn
     greedy        = args["is_greedy"]
 
-    A_sparse, cents_idx, stats = ctx.A_sparse, ctx.cents_idx, ctx.stats
+    A_tensor, cents_idx, stats = ctx.A_tensor, ctx.cents_idx, ctx.stats
     node_order   = ctx.node_order
     node_idx_map = ctx.node_idx_map
     n_nodes      = len(node_order)
@@ -108,8 +104,7 @@ def single_shooter_path(ctx, args):
         update_binary_feature_array(x_np, i_targ, ep_targ_idx)
 
         # --- 1) GNN ---
-        x_t = tf.convert_to_tensor(x_np, dtype=tf.float32)
-        p_gnn = gnn_probs(model_gnn, x_t, A_sparse, node_order)
+        p_gnn = gnn_probs(model_gnn, x_np, A_tensor, node_order)
         prob = p_gnn.copy()
 
         # apply global bias
@@ -159,7 +154,7 @@ def generate_shooter_paths(ctx, n_test_pids, n_per_pid, seed_base):
         ep_seed = seed_base + ep
         random.seed(ep_seed)
         np.random.seed(ep_seed)
-        tf.random.set_seed(ep_seed)
+        torch.manual_seed(ep_seed)
         start_node = ctx.emp_nh[ep_seed % len(ctx.emp_nh)][0]
         cached[ep_seed] = single_shooter_path(
             ctx, dict(ep_nodes=[start_node], is_greedy=GREEDY_GNN)
@@ -205,9 +200,7 @@ def get_or_load_shooter_paths(ctx, split, seed_base=42, test_robot=TEST_ROBOT,
         seed_base=seed_base
     )
 
-    # free GPU
-    del ctx.model_gnn
-    tf.keras.backend.clear_session()
+    del ctx.model_gnn      # not needed by the event simulation
 
     unique_paths = {tuple(v) for v in paths.values()}
     print(f"[DES] Received {len(unique_paths)} unique paths of {len(paths)} total")
@@ -221,7 +214,7 @@ def run_episode(ctx, args):
     ep_seed, model_type, use_gnn = args
     random.seed(ep_seed)
     np.random.seed(ep_seed)
-    tf.random.set_seed(ep_seed)
+    torch.manual_seed(ep_seed)
 
     idx = ep_seed % len(ctx.emp_nh)
 
@@ -243,7 +236,6 @@ def run_episode(ctx, args):
 # Multiprocessing
 # ============================================================
 def init_worker(split, test_robot, train_robot, cached_paths):
-    os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     from src.des import SimContext
     global _ctx
     _ctx = SimContext(split, test_robot, train_robot)
