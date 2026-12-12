@@ -3,10 +3,10 @@
 # Model definition for predicting shooter transitions
 # -----------------------------------------------------------------------------
 
-import os
 import numpy as np
 import tensorflow as tf
 from spektral.layers import GraphSageConv
+
 from src.gnn.common import make_weighted_loss
 from src.utils.paths import GNN_MODEL_DIR, ensure_dir
 

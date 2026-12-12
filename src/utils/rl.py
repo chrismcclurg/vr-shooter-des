@@ -1,14 +1,18 @@
-import os, pickle
-import numpy as np
-import networkx as nx
+import pickle
+
 import matplotlib.pyplot as plt
+import networkx as nx
+import numpy as np
+
 from src.utils.paths import CACHE_DIR
+
 
 def load_shooter_paths(ctx, use_actual = False, is_greedy=False):
     is_robot = ctx.is_robot
     if not use_actual:
         ans = []
-        dir_paths = CACHE_DIR / "generated_paths" / f"greedy_{str(is_greedy).lower()}" / f"robot_{str(is_robot).lower()}"
+        dir_paths = (CACHE_DIR / "generated_paths" / f"greedy_{str(is_greedy).lower()}"
+                     / f"robot_{str(is_robot).lower()}")
         print(dir_paths)
         for file in dir_paths.iterdir():
             print(file)

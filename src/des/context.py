@@ -4,22 +4,29 @@
 # statistics, and loading trained GNN models for simulation rollouts.
 # -----------------------------------------------------------------------------
 
-import os
-import numpy as np
-import networkx as nx
-import tensorflow as tf
 from pathlib import Path
 
-from src.utils.sho import derive_pids
-from src.gnn import create_model, get_info
+import networkx as nx
+import numpy as np
+import tensorflow as tf
+
 from src.des.stats import NodeStats
+from src.gnn import create_model, get_info
 from src.utils.des import cache_fn, compute_empirical_stats, min_trans_dt, summarize_from_hist
-from src.utils.gnn import get_base_dict
 from src.utils.env import (
-    get_static_layout_data, get_outside_nodes, get_connection_matrix, get_weighted_shortest_paths,
-    get_nodeType, precompute_ez_mask, get_nodeTypeMap)
-from src.utils.robot import compute_D, get_robotNodes
+    get_connection_matrix,
+    get_nodeType,
+    get_nodeTypeMap,
+    get_outside_nodes,
+    get_static_layout_data,
+    get_weighted_shortest_paths,
+    precompute_ez_mask,
+)
+from src.utils.gnn import get_base_dict
 from src.utils.paths import CACHE_DIR, ensure_dir
+from src.utils.robot import compute_D, get_robotNodes
+from src.utils.sho import derive_pids
+
 
 class SimContext:
     def __init__(self, split, robot_test=True, robot_train=True, verbose=True, robot_stairs=True):
@@ -62,8 +69,8 @@ class SimContext:
 
         # Compute graph diameter from shortest paths
         max_dist = 0
-        for u, paths_from_u in self.shortest_paths.items():
-            for v, path in paths_from_u.items():
+        for paths_from_u in self.shortest_paths.values():
+            for path in paths_from_u.values():
                 if path:  # non-empty path
                     d = len(path) - 1
                     if d > max_dist:
@@ -135,7 +142,8 @@ class SimContext:
             ds_train, ds_test = ['E2', 'E3'], ['E4', 'E5']
 
         if self.verbose:
-            print(f"[CTX Temporal] split={self.split} | train={ds_train} × {len(pids_train)} | test={ds_test} × {len(pids_test)}")
+            print(f"[CTX Temporal] split={self.split} | train={ds_train} × {len(pids_train)} "
+                  f"| test={ds_test} × {len(pids_test)}")
 
         # ----------------------------------------------------------
         # training stats

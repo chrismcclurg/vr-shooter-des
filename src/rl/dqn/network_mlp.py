@@ -1,5 +1,6 @@
 import tensorflow as tf
 
+
 class MLPQ(tf.keras.Model):
     def __init__(self, n_actions, n_hidden):
         super().__init__()

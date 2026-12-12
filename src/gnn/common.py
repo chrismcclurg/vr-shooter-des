@@ -2,6 +2,7 @@
 import numpy as np
 import tensorflow as tf
 
+
 class CallbackManager:
     def __init__(self, patience=15, min_delta=0.0005,
                  lr_patience=10, factor=0.5, min_lr=1e-6):
@@ -90,7 +91,7 @@ def build_opt(model, optimizer, loss_fn, x_sample, A_tensor, y_sample, c_sample,
 
     grads = tape.gradient(loss, model.trainable_variables)
     optimizer.apply_gradients(zip(grads, model.trainable_variables))
-      
+
 def ensure_tensor(x, dtype=tf.int32):
     """Ensure x is a TensorFlow tensor of the given dtype."""
     if x is not None and not isinstance(x, tf.Tensor):

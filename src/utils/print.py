@@ -1,7 +1,8 @@
 import warnings
-import numpy as np
 from collections import defaultdict
-from scipy.stats import pearsonr, ttest_ind, levene, spearmanr
+
+import numpy as np
+from scipy.stats import levene, pearsonr, spearmanr, ttest_ind
 
 warnings.filterwarnings("ignore", message="Precision loss occurred")
 
@@ -89,7 +90,7 @@ def extract_dt_ds_dv(res):
     all_dv = []
     all_ds = []
     for r in res:
-        for node, dt, ds, dv, *_ in r["full_history"]:
+        for _node, dt, ds, dv, *_ in r["full_history"]:
             all_dt.append(dt)
             all_dv.append(dv)
             all_ds.append(ds)

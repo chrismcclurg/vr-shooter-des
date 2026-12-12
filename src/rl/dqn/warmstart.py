@@ -2,11 +2,14 @@
 # Warm-start MLP-Q network using heuristic: "move toward shooter"
 # =====================================================================
 
+import random
+
 import numpy as np
 import tensorflow as tf
-import random
 from tqdm import tqdm
+
 from src.rl.envs import ShooterEnv
+
 
 # --------------------------------------------------------------
 # Compute heuristic Q-values for the NEW MLP AGENT
@@ -22,7 +25,6 @@ def compute_heuristic_Q(env, ctx, agent):
     paths = ctx.shortest_paths
     idx_sho = env.sho.curr_idx
 
-    nA1 = agent.n_actions_r1
     nA2 = agent.n_actions_r2
     n_actions = agent.n_actions
 

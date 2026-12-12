@@ -62,6 +62,12 @@ conda activate tf210
 pip install -r requirements.txt
 ```
 
+To lint (rules in `pyproject.toml`):
+```bash
+pip install ruff==0.17.7
+ruff check
+```
+
 ---
 
 ### 3. Get the data

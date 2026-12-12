@@ -9,21 +9,30 @@ This script:
     • Logs detailed training progress and final averaged results to a timestamped log file.
 """
 
-import os
 import random
+from datetime import datetime
+from pathlib import Path
+
+import networkx as nx
 import numpy as np
 import tensorflow as tf
-import networkx as nx
-from pathlib import Path
-from datetime import datetime
-from src.utils.sho import derive_pids
-from src.utils.gnn import get_data
-from src.utils.env import get_connection_matrix, get_outside_nodes, get_nodeType, ez_hard, \
-    get_weighted_shortest_paths
-from src.gnn import get_acc, get_acc_random, log, CallbackManager, build_opt, get_info, train, \
-    validate, test, create_model
-from src.utils.paths import ensure_dir
 
+from src.gnn import (
+    CallbackManager,
+    build_opt,
+    create_model,
+    get_acc,
+    get_acc_random,
+    get_info,
+    log,
+    test,
+    train,
+    validate,
+)
+from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
+from src.utils.gnn import get_data
+from src.utils.paths import ensure_dir
+from src.utils.sho import derive_pids
 
 seed            = 42
 model_info      = get_info()
@@ -87,7 +96,8 @@ for split in range(5):
 
     model, opt, lfn = create_model(64, A_np.shape[0], xTest[0].shape[-1], eh_train)
     eh_dummy = np.array([0])
-    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse, yTrain[:1], cTrain[:1], eh_dummy)
+    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse,
+              yTrain[:1], cTrain[:1], eh_dummy)
 
     train_loss_list = []
     valid_loss_list = []
@@ -96,14 +106,17 @@ for split in range(5):
                          lr_patience=10, factor=0.5, min_lr=1e-6)
 
     for epoch in range(num_epochs):
-        train_loss, train_loss_easy, train_loss_hard = train(model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
+        train_loss, train_loss_easy, train_loss_hard = train(
+            model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
         val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_sparse, yValid, cValid, eh_val, lfn)
         train_loss_list.append(train_loss)
         valid_loss_list.append(val_loss)
         current_lr = float(tf.keras.backend.get_value(opt.lr))
         log(f"=> Epoch {epoch:03d} | "
-            f"Train: {train_loss.numpy():.4f} (Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
-            f"Val: {val_loss.numpy():.4f} (Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
+            f"Train: {train_loss.numpy():.4f} "
+            f"(Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
+            f"Val: {val_loss.numpy():.4f} "
+            f"(Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
             f"LR: {current_lr:.6f}", f)
         stop = cb.on_epoch_end(model, opt, val_loss, f)
         if stop:

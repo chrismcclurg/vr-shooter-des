@@ -1,14 +1,17 @@
-import os, pickle
+import os
+import pickle
+from collections import defaultdict, deque
+
 import numpy as np
 import pandas as pd
-from collections import defaultdict, deque
 from scipy.stats import truncnorm
 from tqdm import tqdm
-from src.utils.sho import get_participant_data
+
 from src.utils.env import get_label
 from src.utils.gnn import resolve_ambiguous_transitions
-from src.utils.robot import get_robot_data, get_robot_snapshot
 from src.utils.paths import MAPS_DIR
+from src.utils.robot import get_robot_data, get_robot_snapshot
+from src.utils.sho import get_participant_data
 
 
 def moment_matched_normal(mean, lo, hi, size, std=None, min_std=1e-6):
@@ -239,7 +242,8 @@ def compute_empirical_stats(pids, datasets, node_order, shortest_paths, A_np, Di
                 # update visibility matrix
                 vis[start_idx, [node_idx_map[n] for n in node_vis]] += 1
                 tot[start_idx, [node_idx_map[n] for n in node_tot]] += 1
-                node_vis.clear(); node_tot.clear()
+                node_vis.clear()
+                node_tot.clear()
 
                 if A_np[start_idx, curr_idx] > 0:
                     record_transition(start_label, curr_dt, curr_ds, curr_dv, R_eff, curr_Rt,

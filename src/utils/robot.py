@@ -1,7 +1,9 @@
 import numpy as np
 import pandas as pd
 from scipy.sparse.csgraph import shortest_path
-from src.utils.paths import trajectory_dir, get_def_file
+
+from src.utils.paths import get_def_file, trajectory_dir
+
 
 def get_robot_data(location, dataset, pid):
     folder  = trajectory_dir(dataset, pid)

@@ -5,19 +5,18 @@ Outputs:
     CSV file with mean accuracies per metric and difficulty type.
 """
 
-import os
 import random
-import numpy as np
-import tensorflow as tf
-import networkx as nx
-import pandas as pd
-from pathlib import Path
 from datetime import datetime
-from src.gnn import get_acc, get_acc_random, create_model, test, get_info
+from pathlib import Path
+
+import networkx as nx
+import numpy as np
+import pandas as pd
+import tensorflow as tf
+
+from src.gnn import create_model, get_acc, get_acc_random, get_info, test
+from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
 from src.utils.gnn import get_real
-from src.utils.env import (
-    get_connection_matrix, get_outside_nodes, get_weighted_shortest_paths, get_nodeType, ez_hard
-    )
 
 seed            = 42
 model_info      = get_info()

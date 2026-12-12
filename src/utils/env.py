@@ -1,11 +1,12 @@
-import os
+from collections import defaultdict
+
+import matplotlib.pyplot as plt
+import networkx as nx
 import numpy as np
 import pandas as pd
-import networkx as nx
-import matplotlib.pyplot as plt
 import tensorflow as tf
-from collections import defaultdict
-from src.utils.paths import MAPS_DIR, RESULTS_DIR, get_def_file, ensure_dir
+
+from src.utils.paths import MAPS_DIR, RESULTS_DIR, ensure_dir, get_def_file
 
 
 def compute_exit_dists(node_order, cents, exit_nodes, floor_height=14.0):
@@ -48,7 +49,7 @@ def get_layout(location, nodes_for_centroids = None):
     # calculate centroids
     centroids = {}
     if nodes_for_centroids:
-        for ix, (key, layout) in enumerate(ans.items()):
+        for ix, layout in enumerate(ans.values()):
             labels = np.unique(layout)
             for lab in labels:
                 if lab in nodes_for_centroids:
@@ -93,7 +94,7 @@ def get_nodeTypeMap(location):
     ans = dict()
     for ix, name_ in enumerate(node_names):
         matched = False
-        temp = np.zeros((8))
+        temp = np.zeros(8)
         for i, cat in enumerate(categories):
             if cat in name_.lower():
                 temp[i] = 1

@@ -1,7 +1,9 @@
-import numpy as np
-import gymnasium as gym
-from gymnasium import spaces
 from collections import deque
+
+import gymnasium as gym
+import numpy as np
+from gymnasium import spaces
+
 from src.utils.robot import get_robot_snapshot
 
 MIN_DT = 0.5

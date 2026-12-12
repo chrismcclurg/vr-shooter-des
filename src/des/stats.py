@@ -5,7 +5,8 @@
 # -----------------------------------------------------------------------------
 
 import numpy as np
-from src.utils.des import moment_matched_normal, moment_matched_lognormal
+
+from src.utils.des import moment_matched_lognormal, moment_matched_normal
 
 MIN_TIME = 0.5
 MIN_TRIM = 3

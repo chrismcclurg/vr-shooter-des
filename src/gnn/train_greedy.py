@@ -4,21 +4,22 @@ Runs a forward selection procedure, training and validating a model on each cand
 logging results to disk, and resuming from previous log files if available.
 """
 
-import os
+import ast
 import random
+import re
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+import networkx as nx
 import numpy as np
 import tensorflow as tf
-import networkx as nx
-import ast, re
-from pathlib import Path
-from datetime import datetime
-from collections import defaultdict
-from src.utils.sho import derive_pids
-from src.gnn import log, CallbackManager, build_opt, train, validate, test, create_model, get_info
+
+from src.gnn import CallbackManager, build_opt, create_model, get_info, log, test, train, validate
+from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
 from src.utils.gnn import get_data
-from src.utils.env import (
-    get_connection_matrix, get_outside_nodes, get_weighted_shortest_paths, get_nodeType, ez_hard
-    )
+from src.utils.sho import derive_pids
+
 
 def run_training(split, feat_set, A_np, G, shortest_paths, node_order, hw_nodes, A_sparse, seed, f_log):
     log(f"\n=> Split: {split} | Features: {feat_set}", f_log)
@@ -40,18 +41,22 @@ def run_training(split, feat_set, A_np, G, shortest_paths, node_order, hw_nodes,
 
     model, opt, lfn = create_model(64, A_np.shape[0], xTest[0].shape[-1], eh_train)
     eh_dummy = np.array([0])
-    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse, yTrain[:1], cTrain[:1], eh_dummy)
+    build_opt(model, opt, lfn, tf.convert_to_tensor(xTrain[:1], dtype=tf.float32), A_sparse,
+              yTrain[:1], cTrain[:1], eh_dummy)
 
     cb = CallbackManager(patience=15, min_delta=0.0005,
                          lr_patience=10, factor=0.5, min_lr=1e-6)
 
     for epoch in range(300):
-        train_loss, train_loss_easy, train_loss_hard = train(model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
+        train_loss, train_loss_easy, train_loss_hard = train(
+            model, xTrain, A_sparse, yTrain, cTrain, opt, eh_train, lfn)
         val_loss, val_loss_easy, val_loss_hard = validate(model, xValid, A_sparse, yValid, cValid, eh_val, lfn)
         current_lr = float(tf.keras.backend.get_value(opt.lr))
         log(f"=> Epoch {epoch:03d} | "
-            f"Train: {train_loss.numpy():.4f} (Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
-            f"Val: {val_loss.numpy():.4f} (Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
+            f"Train: {train_loss.numpy():.4f} "
+            f"(Easy: {train_loss_easy.numpy():.4f}, Hard: {train_loss_hard.numpy():.4f}) | "
+            f"Val: {val_loss.numpy():.4f} "
+            f"(Easy: {val_loss_easy.numpy():.4f}, Hard: {val_loss_hard.numpy():.4f}) | "
             f"LR: {current_lr:.6f}", f_log)
 
         if cb.on_epoch_end(model, opt, val_loss, f_log):
@@ -70,7 +75,7 @@ def resume_state_from_logs(log_dir, all_features):
         if not (fname.name.startswith("greedy_") and fname.name.endswith(".txt")):
             continue
 
-        with open(fname, "r") as f:
+        with open(fname) as f:
             for line in reversed(f.readlines()):
                 if "=> Trial" in line and "Avg Accuracy" in line:
                     try:
@@ -153,7 +158,8 @@ def greedy_feature_selection():
             with open(trial_log_name, "w") as trial_log:
                 log(f"=> Trial Start: {trial_set}", trial_log)
                 acc_list = [
-                    run_training(split, trial_set, A_np, G, shortest_paths, node_order, hw_nodes, A_sparse, seed, trial_log)
+                    run_training(split, trial_set, A_np, G, shortest_paths, node_order,
+                                 hw_nodes, A_sparse, seed, trial_log)
                     for split in range(5)
                 ]
                 avg_acc = np.mean(acc_list)
@@ -164,7 +170,7 @@ def greedy_feature_selection():
         trial_files = [f for f in log_path.iterdir() if f.name.startswith("greedy_") and f.name.endswith(".txt")]
         current_trials = []
         for f in trial_files:
-            with open(f, "r") as trial_file:
+            with open(f) as trial_file:
                 for line in trial_file:
                     if "=> Trial" in line and "Avg Accuracy" in line:
                         feats = ast.literal_eval(re.search(r"Trial\s+(\[.*?\])", line).group(1))

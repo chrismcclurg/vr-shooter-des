@@ -1,12 +1,15 @@
-import copy, random
+import copy
+import random
+from collections import Counter
+
+import networkx as nx
 import numpy as np
 import pandas as pd
-import networkx as nx
 import tensorflow as tf
-from collections import Counter
-from src.utils.sho import get_participant_data
-from src.utils.env import compute_exit_dists, get_layout, get_static_layout_data, get_label
+
+from src.utils.env import compute_exit_dists, get_label, get_layout
 from src.utils.paths import INCIDENT_DIR, get_def_file
+from src.utils.sho import get_participant_data
 
 ALLOWED_INFERRED = {
                     tuple(sorted((299, 284, 214))), tuple(sorted((290, 282, 1))),
@@ -19,7 +22,10 @@ ALLOWED_INFERRED = {
                     tuple(sorted((139, 134, 140))), tuple(sorted((1, 131, 101))),
                     tuple(sorted((201, 272, 275)))}
 
-def resolve_ambiguous_transitions(time_labels, pairs_to_resolve={(1, 275), (214, 290), (227, 277), (0, 204), (2,264), (0, 101), (2,289)}, verbose=False):
+AMBIGUOUS_PAIRS = frozenset({(1, 275), (214, 290), (227, 277), (0, 204), (2, 264), (0, 101), (2, 289)})
+
+
+def resolve_ambiguous_transitions(time_labels, pairs_to_resolve=AMBIGUOUS_PAIRS, verbose=False):
     resolved = [time_labels[0]]
     suppressed = 0
 
@@ -360,7 +366,8 @@ def get_data(A_np, G, shortest_paths, pids, node_order, hw_nodes, selected_feats
         for pid in pids:
             pt, player, [nos, nvs, nds], layout = get_participant_data('columbine', dataset, pid)
             x, y, z = player['px'], player['py'], player['pz']
-            time_labels = [(pt[i], get_label(layout, x[i], y[i], z[i], fallback_label=None, accessible_nodes=all_nodes)) for i in range(len(pt))]
+            time_labels = [(pt[i], get_label(layout, x[i], y[i], z[i], fallback_label=None,
+                            accessible_nodes=all_nodes)) for i in range(len(pt))]
             base_dict   = get_base_dict(G, selected_feats, node_order, exit_dists)
             smoothed    = resolve_ambiguous_transitions(time_labels)
             tar_nodes, vic_nodes, prev_nodes = [], [], []
@@ -610,7 +617,7 @@ def get_real(A_np, G, shortest_paths, node_order, hw_nodes, selected_feats, loca
         edge_types.append([hw_nodes[node_order[idx]] for idx in nbrs_idx])
         try:
             yTest.append(np.where(nbrs_idx == curr_idx)[0][0])
-        except:
+        except IndexError:
             print(f"Error at node {node_order[curr_idx]}")
     X_t, feat_order = convert_event_dicts_to_array(event_list, node_order, selected_feats)
     candidates = tf.keras.preprocessing.sequence.pad_sequences(edge_candidates, padding='post', value=-1)

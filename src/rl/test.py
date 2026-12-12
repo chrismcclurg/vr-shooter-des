@@ -1,11 +1,12 @@
-import os
 import numpy as np
 from tqdm import tqdm
+
 from src.des import SimContext
-from src.rl.envs import ShooterEnv
 from src.rl.dqn import DQNAgent
-from src.utils.rl import load_shooter_paths, numeric_heuristic
+from src.rl.envs import ShooterEnv
 from src.utils.paths import RL_MODEL_DIR
+from src.utils.rl import load_shooter_paths, numeric_heuristic
+
 
 def _run_episode(ctx, path, event_type, policy_fn, show_tqdm=False):
     env     = ShooterEnv(ctx, path, strategy=event_type)
@@ -36,7 +37,10 @@ def run_policy(ctx, shooter_paths, event_type, mv, mn,
 
     # Determine policy function
     use_tqdm = False
-    dump_cache = lambda: None
+
+    def dump_cache():
+        return None
+
 
     if checkpoint_dir is not None:
         # print(f"[INFO] Loading trained RL policy from: {checkpoint_dir}")
@@ -44,12 +48,14 @@ def run_policy(ctx, shooter_paths, event_type, mv, mn,
         agent = DQNAgent(env_template, ctx, hidden_dim)
         agent.epsilon = 0.0
         _ = agent.load(checkpoint_dir)
-        policy_fn = lambda env: agent.select_action(env._get_obs(), env)
+
+        def policy_fn(env):
+            return agent.select_action(env._get_obs(), env)
     else:
         # print("[INFO] Using heuristic policy.")
-        policy_fn = lambda env: numeric_heuristic(
-            ro1_policy, ro2_policy, env, ctx, ro1_tar_idx, ro2_tar_idx
-        )
+
+        def policy_fn(env):
+            return numeric_heuristic(ro1_policy, ro2_policy, env, ctx, ro1_tar_idx, ro2_tar_idx)
 
     # Run evaluations
     victims_all, nodes_all = [], []
@@ -67,8 +73,8 @@ def run_policy(ctx, shooter_paths, event_type, mv, mn,
 
     print(
         f"[Policy] {desc:<20} | "
-        f"Victims: ${mean_v:6.2f} \pm {std_v:6.2f}$  &  ${pd_v:+5.1f}\%$ | "
-        f"Nodes:   ${mean_n:6.2f} ± {std_n:6.2f}$   &  ${pd_n:+5.1f}\%"
+        rf"Victims: ${mean_v:6.2f} \pm {std_v:6.2f}$  &  ${pd_v:+5.1f}\%$ | "
+        rf"Nodes:   ${mean_n:6.2f} ± {std_n:6.2f}$   &  ${pd_n:+5.1f}\%"
     )
 
 def run_baseline(ctx, shooter_paths, event_type, desc = "no robot"):
@@ -90,8 +96,8 @@ def run_baseline(ctx, shooter_paths, event_type, desc = "no robot"):
 
     print(
         f"[Policy] {desc:<20} | "
-        f"Victims: ${mean_v:6.2f} \pm {std_v:6.2f}$   {'':8} | "
-        f"Nodes:   ${mean_n:6.2f} \pm {std_n:6.2f}$   {'':8}"
+        rf"Victims: ${mean_v:6.2f} \pm {std_v:6.2f}$   {'':8} | "
+        rf"Nodes:   ${mean_n:6.2f} \pm {std_n:6.2f}$   {'':8}"
     )
 
     return mean_v, mean_n

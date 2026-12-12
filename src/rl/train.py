@@ -1,13 +1,16 @@
 import random
+from datetime import datetime
+from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
-from pathlib import Path
-from datetime import datetime
+
 from src.des import SimContext
-from src.rl.envs import ShooterEnv
 from src.rl.dqn import DQNAgent, warm_start
-from src.utils.rl import load_shooter_paths
+from src.rl.envs import ShooterEnv
 from src.utils.paths import RL_MODEL_DIR, ensure_dir
+from src.utils.rl import load_shooter_paths
+
 
 def _run_episode(agent, ctx, path, strategy, train_online=True, step_update_freq=10):
     env = ShooterEnv(ctx, path, strategy=strategy)
@@ -270,7 +273,7 @@ def train(
         epoch_reward = []
         epoch_dv = []
 
-        for path_idx, path in enumerate(train_paths):
+        for path in train_paths:
 
             # Replay warmup check
             replay_ready = len(agent.replay) >= WARMUP_REPLAY_MIN

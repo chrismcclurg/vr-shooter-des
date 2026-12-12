@@ -5,20 +5,19 @@ Outputs:
     CSV file with mean accuracies per metric and difficulty type.
 """
 
-import os
 import random
+from datetime import datetime
+from pathlib import Path
+
+import networkx as nx
 import numpy as np
 import pandas as pd
 import tensorflow as tf
-import networkx as nx
-from pathlib import Path
-from datetime import datetime
-from src.utils.sho import derive_pids
-from src.gnn import test, create_model, get_info, get_acc, get_acc_random
+
+from src.gnn import create_model, get_acc, get_acc_random, get_info, test
+from src.utils.env import ez_hard, get_connection_matrix, get_nodeType, get_outside_nodes, get_weighted_shortest_paths
 from src.utils.gnn import get_data
-from src.utils.env import (
-    get_connection_matrix, get_outside_nodes, get_weighted_shortest_paths, get_nodeType, ez_hard
-    )
+from src.utils.sho import derive_pids
 
 seed            = 42
 model_info      = get_info()
@@ -48,7 +47,8 @@ for ignore_ds in ["E3", "E2"]:
     for split in range(5):
         _, _, pid_test = derive_pids(split)
         for pid in pid_test:
-            test_dict = get_data(A_np, G, shortest_paths, [pid], node_order, hw_nodes, model_feat, "test", ignore_dataset=ignore_ds)
+            test_dict = get_data(A_np, G, shortest_paths, [pid], node_order, hw_nodes, model_feat, "test",
+                                 ignore_dataset=ignore_ds)
             xTest, yTest, cTest, tTest  = test_dict['X'], test_dict['y'], test_dict['candidates'] , test_dict['types']
             yCT = test_dict["ct"]
             yCE = test_dict["ce"]

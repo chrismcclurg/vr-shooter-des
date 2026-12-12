@@ -3,18 +3,22 @@
 # Main script for running the discrete event simulator
 # -----------------------------------------------------------------------------
 
-import os, random, pickle
+import multiprocessing
+import os
+import pickle
+import random
+from multiprocessing import Pool
+
 import numpy as np
 import tensorflow as tf
-import multiprocessing
-from multiprocessing import Pool
 from tqdm import tqdm
+
 from src.des import SimContext, SimEvents
 from src.gnn import neighbor_probs as gnn_probs
-from src.utils.print import print_results
-from src.utils.gnn import update_recency_array, update_dir_sim_array, update_binary_feature_array
 from src.utils.des import cache_shooter_paths
+from src.utils.gnn import update_binary_feature_array, update_dir_sim_array, update_recency_array
 from src.utils.paths import CACHE_DIR, ensure_dir
+from src.utils.print import print_results
 
 # ============================================================
 # Configuration
@@ -167,7 +171,8 @@ def generate_shooter_paths(ctx, n_test_pids, n_per_pid, seed_base):
         ctx.update_bias_weights(beta)
     return cached
 
-def get_or_load_shooter_paths(ctx, split, seed_base=42, test_robot=TEST_ROBOT, n_per_pid=N_PER_PID, use_greedy=GREEDY_GNN):
+def get_or_load_shooter_paths(ctx, split, seed_base=42, test_robot=TEST_ROBOT,
+                              n_per_pid=N_PER_PID, use_greedy=GREEDY_GNN):
     dir = ensure_dir(
         CACHE_DIR
         / "generated_paths"

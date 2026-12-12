@@ -1,12 +1,14 @@
-import os, pickle
-import tensorflow as tf
-import numpy as np
-from gymnasium import spaces
+import pickle
 from pathlib import Path
-from .network_mlp import MLPQ
-from .prioritized_replay import PrioritizedReplay
+
+import numpy as np
+import tensorflow as tf
+from gymnasium import spaces
+
 from src.utils.paths import ensure_dir
 
+from .network_mlp import MLPQ
+from .prioritized_replay import PrioritizedReplay
 
 Q_TIE_EPS = 0.05
 

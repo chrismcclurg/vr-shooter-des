@@ -1,8 +1,11 @@
 import random
+
 import numpy as np
 import pandas as pd
+
 from src.utils.env import get_layout
 from src.utils.paths import trajectory_dir
+
 
 def get_participant_data(location, dataset, pid):
     folder      = trajectory_dir(dataset, pid)
