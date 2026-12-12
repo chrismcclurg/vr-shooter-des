@@ -4,10 +4,9 @@ import pandas as pd
 import networkx as nx
 import tensorflow as tf
 from collections import Counter
-from datetime import datetime
 from src.utils.sho import get_participant_data
 from src.utils.env import compute_exit_dists, get_layout, get_static_layout_data, get_label
-from src.utils.paths import ENV_DIR, SHOOTER_DIR
+from src.utils.paths import INCIDENT_DIR, get_def_file
 
 ALLOWED_INFERRED = {
                     tuple(sorted((299, 284, 214))), tuple(sorted((290, 282, 1))),
@@ -84,7 +83,7 @@ def init_nbr_stats():
     return stats
 
 def get_static_layout_data(location, node_order):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=0)
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['access'] == 1]
     nodes = df['node'].tolist()
     inside = df['inside'].tolist()
@@ -97,7 +96,7 @@ def get_static_layout_data(location, node_order):
 
 def get_base_dict(G, selected_feats, node_order, exit_dists=None, location="columbine"):
     ans = {}
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=0)
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['access'] == 1]
     centrality_map = {
         'degree': nx.degree_centrality(G) if 'degree' in selected_feats else {},
@@ -533,6 +532,19 @@ def get_data(A_np, G, shortest_paths, pids, node_order, hw_nodes, selected_feats
         "stats": nbr_stats
     }
 
+def load_incident(location, offender):
+    """A real shooting as lists over observations: seconds from the first one, the shooter's node,
+    and the target and victim nodes."""
+    folder = INCIDENT_DIR / f"{location}-{offender}"
+    df = pd.read_csv(folder / "shooter.csv")
+    times = pd.to_datetime(df.time, format="%H:%M:%S")
+    t = [int((ti - times[0]).total_seconds()) for ti in times]
+    nodes = []
+    for name in ("targets", "victims"):
+        table = pd.read_csv(folder / f"{name}.csv").drop(columns="step")
+        nodes.append([[int(x) for x in row if pd.notna(x)] for row in table.values.tolist()])
+    return t, list(df.node), nodes[0], nodes[1]
+
 def get_real(A_np, G, shortest_paths, node_order, hw_nodes, selected_feats, location='columbine', offender="klebold"):
     def append_target_idx(source_idx, target_idx, nbrs_idx, tag, ylist):
         idx = get_nbr(source_idx, target_idx, A_np, shortest_paths, nbr_stats, tag)
@@ -546,12 +558,7 @@ def get_real(A_np, G, shortest_paths, node_order, hw_nodes, selected_feats, loca
     yCT, yCE, yFE, yCV, yLA = [], [], [], [], []
     node_idx_map = {node: i for i, node in enumerate(node_order)}
 
-    df = pd.read_excel(SHOOTER_DIR / f"{offender}.xlsx")
-    t = [datetime.combine(datetime.today(), xi) for xi in df['Time']]
-    t = [int((ti - t[0]).total_seconds()) for ti in t]
-    c = list(df['Region'])
-    a = [[int(x.strip()) for x in str(row).split(',') if x != 'nan'] for row in df['Target']]
-    v = [[int(x.strip()) for x in str(row).split(',') if x != 'nan'] for row in df['Victim']]
+    t, c, a, v = load_incident(location, offender)
     base_dict = get_base_dict(G, selected_feats, node_order, exit_dists, location)
     prev_nodes = []
     visit_count = 1

@@ -1,24 +1,16 @@
 import numpy as np
 import pandas as pd
-from ast import literal_eval
 from scipy.sparse.csgraph import shortest_path
-from src.utils.paths import PARTICIPANT_DIR, ENV_DIR
+from src.utils.paths import trajectory_dir, get_def_file
 
 def get_robot_data(location, dataset, pid):
-    pno     = str(pid).zfill(2) # 01, 02...
-    file    = PARTICIPANT_DIR / dataset / f"P{pno}.xlsx"
-    df      = pd.read_excel(file, index_col = 0)
-    t       = np.array(list(df.t))
+    folder  = trajectory_dir(dataset, pid)
+    t       = pd.read_csv(folder / "shooter.csv").t.to_numpy()
 
-    rx1, ry1, rx2, ry2 = [], [], [], []
-    robs_frm = [literal_eval(xi) for xi in list(df['robot'])]
-    for frm in robs_frm:
-        x1, y1, _, _ = frm[0]
-        x2, y2, _, _ = frm[1]
-        rx1.append(x1)
-        ry1.append(y1)
-        rx2.append(x2)
-        ry2.append(y2)
+    robots  = pd.read_csv(folder / "robots.csv")
+    first, second = robots[robots.robot == 1], robots[robots.robot == 2]
+    rx1, ry1 = first.x.to_numpy(), first.y.to_numpy()
+    rx2, ry2 = second.x.to_numpy(), second.y.to_numpy()
 
     r1, r2 = dict(), dict()
     r1['px'] = np.array(rx1, dtype='float16')
@@ -28,7 +20,7 @@ def get_robot_data(location, dataset, pid):
     return t, r1, r2
 
 def get_robotNodes(location, robotNo=None):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=1)
+    df = pd.read_csv(get_def_file(location), na_values="--", index_col="node")
     df = df[df['access'] == 1]   # keep only accessible nodes
 
     if robotNo is not None:

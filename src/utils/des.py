@@ -8,7 +8,7 @@ from src.utils.sho import get_participant_data
 from src.utils.env import get_label
 from src.utils.gnn import resolve_ambiguous_transitions
 from src.utils.robot import get_robot_data, get_robot_snapshot
-from src.utils.paths import ENV_DIR
+from src.utils.paths import MAPS_DIR
 
 
 def moment_matched_normal(mean, lo, hi, size, std=None, min_std=1e-6):
@@ -377,9 +377,8 @@ def summarize_from_hist(hist, node_order):
     )
 
 def min_trans_dt(agent = "shooter"):
-    path    = ENV_DIR / "columbine_dist-from-node-to-node.xlsx"
-    df      = pd.read_excel(path, index_col = 0)
-    dist    = df.iloc[:, 0].to_dict()   # PU (cells)
+    df      = pd.read_csv(MAPS_DIR / "columbine" / "distances.csv")
+    dist    = dict(zip(zip(df.node_from, df.node_via, df.node_to), df.distance))   # PU (cells)
     conv    = 699.23 / 78               # GU / PU, ~ 8.96
 
     if agent == "shooter":
@@ -392,8 +391,6 @@ def min_trans_dt(agent = "shooter"):
     ans = {}
 
     for k,val in dist.items():
-        if isinstance(k, str) and k.startswith("("):
-            k = eval(k)
         val *= conv                 # GU
         ans[k] = val / spd          # s
     return ans

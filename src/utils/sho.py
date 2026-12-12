@@ -1,17 +1,15 @@
 import random
 import numpy as np
 import pandas as pd
-from ast import literal_eval
 from src.utils.env import get_layout
-from src.utils.paths import PARTICIPANT_DIR
+from src.utils.paths import trajectory_dir
 
 def get_participant_data(location, dataset, pid):
-    pno         = str(pid).zfill(2) # 01, 02...
-    file        = PARTICIPANT_DIR / dataset / f"P{pno}.xlsx"
-    df          = pd.read_excel(file, index_col = 0)
+    folder      = trajectory_dir(dataset, pid)
+    df          = pd.read_csv(folder / "shooter.csv")
     layout, _   = get_layout(location)
     t, player   = get_player(df, layout)
-    objects     = get_objects(df)
+    objects     = get_objects(load_npcs(folder, len(df)))
     return t, player, objects, layout
 
 def get_player(df, layout):
@@ -20,17 +18,7 @@ def get_player(df, layout):
     t = np.array(pt)
 
     #postion and room history
-    px, py, pz = [], [], []
-    for temp in list(df.self_pos):
-        temp = temp.replace("(","")
-        temp = temp.replace(")","")
-        temp = temp.replace(",","")
-        x = float(temp.split(" ")[0])
-        y = float(temp.split(" ")[1])
-        z = float(temp.split(" ")[2])
-        px.append(x)
-        py.append(y)
-        pz.append(z)
+    px, py, pz = list(df.x), list(df.y), list(df.z)
 
     # velocity
     dt = 0.5
@@ -62,13 +50,7 @@ def get_player(df, layout):
         az.append((2*pz0 - 5*pz1 + 4*pz2 - pz3)/(dt**3)) #(O^2 backward)
 
     # shots
-    nShot = []
-    for ix, temp in enumerate(list(df.gun)):
-        temp = temp.replace("(","")
-        temp = temp.replace(")","")
-        temp = temp.replace(",","")
-        n_shot = float(temp.split(" ")[0])
-        nShot.append(n_shot)
+    nShot = list(df.gun_shots)
 
     # assemble result
     player = dict()
@@ -85,14 +67,21 @@ def get_player(df, layout):
 
     return t, player
 
-def get_objects(df):
+def load_npcs(folder, steps):
+    """npcs.csv -> for each time step, a list of (x, y, z, alive, visible)."""
+    npcs = [[] for _ in range(steps)]
+    table = pd.read_csv(folder / "npcs.csv")
+    for step, *values in zip(*(table[c].tolist() for c in ["step", "x", "y", "z", "alive", "visible"])):
+        npcs[step].append(tuple(values))
+    return npcs
+
+def get_objects(npcs):
 
     '''modified to only output npcs: unseen (nos), seen (nvs), and shot (nds)'''
     nos = []
     nvs = []
     nds = []
 
-    npcs    = [literal_eval(xi) for xi in list(df['npcs'])]
     npcs_vis = [0 for ix in range(len(npcs[0]))]
     for ts in range(len(npcs)):
         no = []

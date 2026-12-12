@@ -5,7 +5,7 @@ import networkx as nx
 import matplotlib.pyplot as plt
 import tensorflow as tf
 from collections import defaultdict
-from src.utils.paths import ENV_DIR, VISUAL_DIR, ensure_dir
+from src.utils.paths import MAPS_DIR, RESULTS_DIR, get_def_file, ensure_dir
 
 
 def compute_exit_dists(node_order, cents, exit_nodes, floor_height=14.0):
@@ -36,19 +36,13 @@ def compute_exit_dists(node_order, cents, exit_nodes, floor_height=14.0):
     return exit_dists
 
 def get_layout(location, nodes_for_centroids = None):
-    layout_files = {
-        'columbine':    ['map1.xlsx', 'map2.xlsx'],
-        'parkland':     ['map1.xlsx', 'map2.xlsx', 'map3.xlsx'],
-        'newtown':      ['map1.xlsx'],
-        'uvalde':       ['map1.xlsx'],
-    }
+    floors = {'columbine': 2, 'parkland': 3, 'newtown': 1, 'uvalde': 1}
 
-    path_layout = VISUAL_DIR / location
     ans = {}
 
-    for i, filename in enumerate(layout_files.get(location, []), 1):
-        full_path = path_layout / filename
-        layout = pd.read_excel(full_path, header=None).values.astype(int)
+    for i in range(1, floors.get(location, 0) + 1):
+        full_path = MAPS_DIR / location / f"nodes{i}.csv"
+        layout = pd.read_csv(full_path, header=None).values.astype(int)
         ans[f'layout{i}'] = layout
 
     # calculate centroids
@@ -67,7 +61,7 @@ def get_layout(location, nodes_for_centroids = None):
     return ans, centroids
 
 def get_static_layout_data(location, node_order):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=0)
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['access'] == 1]
     nodes = df['node'].tolist()
     inside = df['inside'].tolist()
@@ -79,20 +73,20 @@ def get_static_layout_data(location, node_order):
     return df, areas, la_node, cents, exit_nodes, exit_dists
 
 def get_outside_nodes(location):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=0)
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['is_outside'] == 1]
     ans = list(df['node'])
     return ans
 
 def get_nodeType(location):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=1)
+    df = pd.read_csv(get_def_file(location), na_values="--", index_col="node")
     df = df[df['access'] == 1]
     ans = df['is_hallway'].to_dict()
     return ans
 
 def get_nodeTypeMap(location):
     categories = ["outside", "entrance", "cafe", "stairs", "classroom", "library", "hallway"]
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx")
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['access'] == 1]
     node_ids = list(df['node'])
     node_names = list(df['location'])
@@ -182,10 +176,10 @@ def get_label(layout, x, y=None, z=None, fallback_label=None, margin=2, accessib
     return None
 
 def get_connection_matrix(location = "columbine"):
-    df = pd.read_excel(ENV_DIR / f"{location}.xlsx", index_col=0)
+    df = pd.read_csv(get_def_file(location), na_values="--")
     df = df[df['access'] == 1]
     df['connectivity'] = df['connectivity'].apply(
-        lambda x: [int(i.strip()) for i in str(x).split(',')] if pd.notna(x) else [])
+        lambda x: [int(i.strip()) for i in str(x).split()] if pd.notna(x) else [])
 
     nodes = list(df['node'])
     df['connectivity'] = df['connectivity'].apply(
@@ -221,7 +215,7 @@ def get_connection_matrix(location = "columbine"):
     pos = nx.spring_layout(G, seed=42)
     nx.draw(G, pos, with_labels=True, node_color="skyblue", edge_color="gray", node_size=500, font_size=8)
     plt.title("Connectivity Graph")
-    out_dir = ensure_dir(VISUAL_DIR / location)
+    out_dir = ensure_dir(RESULTS_DIR / "plots" / location)
     plt.savefig(out_dir / "connectivity.png")
     plt.close()
     A = nx.adjacency_matrix(G, nodelist=canonical_order).todense()

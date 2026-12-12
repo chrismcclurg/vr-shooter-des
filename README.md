@@ -34,11 +34,7 @@ The goal is to study and simulate shooter movement, decision processes, and inte
 │   ├── rl/         # Reinforcement learning agents and environments
 │   └── utils/      # Shared utilities
 │
-├── data/           # Processed data
-│   ├── environments/
-│   ├── participants/
-│   ├── shooters/
-│   └── visual/
+├── data/           # Generated caches and results (inputs are in vr-shooter-data)
 │
 ├── models/         # Trained models
 │   ├── gnn/
@@ -65,6 +61,21 @@ conda activate tf210
 ```bash
 pip install -r requirements.txt
 ```
+
+---
+
+### 3. Get the data
+
+The participant runs, building layouts and incident records are in
+[vr-shooter-data](https://github.com/chrismcclurg/vr-shooter-data). Clone it next to this repository:
+
+```bash
+git clone https://github.com/chrismcclurg/vr-shooter-data ../vr-shooter-data
+```
+
+To keep it somewhere else, set `VR_SHOOTER_DATA` to its `data/` folder. The datasets `E2` and `E3`
+are its `2023_no-robot` and `2024_no-robot` trajectories; `E4` and `E5` are
+`2024_robot-aggressive-high` and `2024_robot-passive-high`.
 
 ---
 
