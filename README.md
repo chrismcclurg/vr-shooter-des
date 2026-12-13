@@ -161,7 +161,7 @@ The `models/` directory contains PyTorch weights (`.pt`):
 - RL policy and target networks
 
 These are included to allow immediate use of pretrained models. They were converted from the original
-TensorFlow 2.10 files, which remain in the git history. The converted models make the same predictions
+TensorFlow 2.10 files, which are not kept in this repository. The converted models make the same predictions
 as the originals on the participant test splits and the five real incidents, and the RL policy takes the
 same actions.
 
