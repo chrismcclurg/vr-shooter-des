@@ -130,16 +130,12 @@ python -m src.rl.test
 
 ## Data
 
-This repository does **not include raw data, videos, or large artifacts**.
+The participant runs, building layouts and incident records are not stored here; they are in
+[vr-shooter-data](https://github.com/chrismcclurg/vr-shooter-data) (see [Get the data](#3-get-the-data)).
 
-Included data:
-- Participant data (cleaned)
-- Precomputed cache for generated paths, node stats
-
-Excluded data:
-- Video recordings (for privacy)
-- Large simulation outputs
-- Model checkpoints
+Included here:
+- Precomputed cache for generated paths and node statistics
+- Pretrained model weights (see [Models](#models))
 
 ---
 
@@ -203,6 +199,8 @@ If you use this work, please cite:
   organization={IEEE}
 }
 ```
+
+Preprint: [arXiv:2602.06023](https://arxiv.org/abs/2602.06023)
 
 ---
 

@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+type: software
+title: "vr-shooter-des"
+authors:
+  - family-names: McClurg
+    given-names: "Christopher A."
+license: MIT
+repository-code: "https://github.com/chrismcclurg/vr-shooter-des"
+preferred-citation:
+  type: conference-paper
+  title: "Developing a Discrete-Event Simulator of School Shooter Behavior from VR Data"
+  authors:
+    - family-names: McClurg
+      given-names: "Christopher A."
+    - family-names: Wagner
+      given-names: "Alan R."
+  collection-title: "2026 Annual Modeling and Simulation Conference (ANNSIM)"
+  start: 1
+  end: 13
+  year: 2026
+  url: "https://arxiv.org/abs/2602.06023"
